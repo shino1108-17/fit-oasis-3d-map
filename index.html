@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>福岡工業大学 レストラン OASIS（オアシス）3Dマップ</title>
+  <link rel="stylesheet" href="/src/styles.css">
+</head>
+<body>
+  <!-- ローディングオーバーレイ -->
+  <div id="loading-screen" role="status" aria-live="polite">
+    <div class="loader-card">
+      <p class="loader-kicker">FUKUOKA INSTITUTE OF TECHNOLOGY · BLDG B 1F</p>
+      <p class="loader-title">RESTAURANT OASIS 3D MAP</p>
+      <div class="loader-bar-wrap">
+        <div id="loader-bar" class="loader-bar"></div>
+      </div>
+      <p id="loader-status" class="loader-status">高精細PBRテクスチャと全620席を構築中…</p>
+    </div>
+  </div>
+
+  <!-- メイン3Dキャンバス -->
+  <main id="viewport-wrap">
+    <canvas id="oasis-canvas" aria-label="福岡工業大学 食堂オアシス 3Dインタラクティブマップ"></canvas>
+    <div id="poi-layer" aria-hidden="true"></div>
+  </main>
+
+  <!-- 左上ブランドヘッダー -->
+  <header class="hud-header">
+    <div class="brand-badge">
+      <div class="brand-top-row">
+        <span class="brand-tag">FIT B棟 1F</span>
+        <button type="button" id="btn-panel-toggle" class="mini-toggle-btn" aria-expanded="true" aria-controls="hud-panel">
+          パネル収納 ▴
+        </button>
+      </div>
+      <h1>レストラン OASIS 3Dマップ</h1>
+      <p class="brand-sub">福岡工業大学 食堂 · 全97卓 / <strong id="seat-count-badge">620</strong>席 忠実再現</p>
+    </div>
+    <div class="header-actions">
+      <button type="button" id="btn-mode-toggle" class="pill-btn" aria-pressed="false">
+        🚶 ウォークスルー
+      </button>
+      <button type="button" id="btn-info-modal" class="pill-btn">
+        📊 座席構成・凡例
+      </button>
+    </div>
+  </header>
+
+  <!-- 左サイド操作パネル（折りたたみ可能） -->
+  <aside id="hud-panel" class="hud-panel" aria-label="カメラと表示コントロール">
+    <details open>
+      <summary class="panel-summary">📷 カメラ視点プリセット</summary>
+      <nav aria-label="カメラ視点一覧">
+        <ul id="preset-list" class="preset-list"></ul>
+      </nav>
+    </details>
+
+    <details open>
+      <summary class="panel-summary">🍽️ エリア・コーナー移動</summary>
+      <ul id="poi-list" class="poi-list"></ul>
+    </details>
+
+    <details open>
+      <summary class="panel-summary">💡 照明・外光シミュレーター</summary>
+      <div class="lux-meter" aria-live="polite">
+        <span>推定館内照度</span>
+        <strong id="lux-value">680 lx</strong>
+      </div>
+
+      <div class="control-block">
+        <span class="control-label">ワンクリック・シミュレーション</span>
+        <div class="scenario-grid" role="group" aria-label="照明シミュレーションシナリオ">
+          <button type="button" class="sim-btn active" data-sim="normal">☀️ 通常営業</button>
+          <button type="button" class="sim-btn" data-sim="daylight-only">🌤️ 外光のみ</button>
+          <button type="button" class="sim-btn" data-sim="indirect-only">🕯️ 間接照明のみ</button>
+          <button type="button" class="sim-btn" data-sim="emergency-only">🚨 非常灯のみ</button>
+          <button type="button" class="sim-btn sim-btn-wide" data-sim="blackout">🌑 完全暗黒（外光・全照明OFF）</button>
+        </div>
+      </div>
+
+      <div class="control-block">
+        <span class="control-label">外光の時間帯（外光ON時）</span>
+        <div class="segmented" role="group" aria-label="時間帯切替">
+          <button type="button" class="seg-btn active" data-time="noon">☀️ 昼</button>
+          <button type="button" class="seg-btn" data-time="sunset">🌇 夕方</button>
+          <button type="button" class="seg-btn" data-time="evening">🌙 夜</button>
+        </div>
+      </div>
+
+      <div class="circuit-list">
+        <div class="circuit-row">
+          <label class="circuit-check">
+            <input type="checkbox" id="sw-daylight" checked>
+            <span>🌤️ 外光（窓・太陽光）</span>
+          </label>
+          <span class="circuit-pct" id="pct-daylight">100%</span>
+          <input type="range" id="rng-daylight" class="circuit-slider" min="0" max="100" value="100" aria-label="外光の強さ">
+        </div>
+
+        <div class="circuit-row">
+          <label class="circuit-check">
+            <input type="checkbox" id="sw-ceiling" checked>
+            <span>💡 天井メイン照明</span>
+          </label>
+          <span class="circuit-pct" id="pct-ceiling">100%</span>
+          <input type="range" id="rng-ceiling" class="circuit-slider" min="0" max="100" value="100" aria-label="天井メイン照明の明るさ">
+        </div>
+
+        <div class="circuit-row">
+          <label class="circuit-check">
+            <input type="checkbox" id="sw-indirect" checked>
+            <span>✨ 間接照明（コーブ・柱）</span>
+          </label>
+          <span class="circuit-pct" id="pct-indirect">100%</span>
+          <input type="range" id="rng-indirect" class="circuit-slider" min="0" max="100" value="100" aria-label="間接照明の明るさ">
+        </div>
+
+        <div class="circuit-row">
+          <label class="circuit-check">
+            <input type="checkbox" id="sw-kitchen" checked>
+            <span>🍳 キッチン・レジ照明</span>
+          </label>
+          <span class="circuit-pct" id="pct-kitchen">100%</span>
+          <input type="range" id="rng-kitchen" class="circuit-slider" min="0" max="100" value="100" aria-label="キッチン照明の明るさ">
+        </div>
+
+        <div class="circuit-row">
+          <label class="circuit-check">
+            <input type="checkbox" id="sw-emergency" checked>
+            <span>🟢 非常口誘導灯（EXIT）</span>
+          </label>
+          <span class="circuit-pct" id="pct-emergency">ON</span>
+        </div>
+      </div>
+    </details>
+
+    <details>
+      <summary class="panel-summary">⚙️ 表示オプション</summary>
+      <div class="control-toggles">
+        <label class="toggle-row">
+          <input type="checkbox" id="toggle-ceiling" checked>
+          <span>曲線天井・照明を表示</span>
+        </label>
+        <label class="toggle-row">
+          <input type="checkbox" id="toggle-bloom" checked>
+          <span>光学ブルーム（光のにじみ）</span>
+        </label>
+        <label class="toggle-row">
+          <input type="checkbox" id="toggle-shafts" checked>
+          <span>大窓からの太陽光シャフト</span>
+        </label>
+        <label class="toggle-row">
+          <input type="checkbox" id="toggle-pois" checked>
+          <span>コーナー案内ラベル</span>
+        </label>
+      </div>
+    </details>
+
+    <p class="control-hint">
+      <strong>操作:</strong> ドラッグで回転 / ホイールで拡大縮小 / 右ドラッグで平行移動 / <strong>WASD</strong>で館内歩行 / テーブルをクリックで席情報表示
+    </p>
+  </aside>
+
+  <!-- テーブル選択インスペクター（右下ミニマップの上） -->
+  <section id="table-inspector" class="table-inspector hidden" aria-live="polite" aria-label="選択中のテーブル情報">
+    <div class="inspector-head">
+      <h2 id="insp-title">テーブル T-01</h2>
+      <button type="button" id="insp-close" class="icon-close" aria-label="閉じる">✕</button>
+    </div>
+    <dl class="inspector-grid">
+      <dt>エリア</dt><dd id="insp-area">—</dd>
+      <dt>座席数</dt><dd id="insp-seats">—</dd>
+      <dt>座標</dt><dd id="insp-coords">—</dd>
+    </dl>
+    <button type="button" id="insp-fly" class="primary-sm-btn">この席の視点へ移動</button>
+  </section>
+
+  <!-- 右下 リアルタイム連動2Dミニマップ -->
+  <aside class="minimap-card" aria-label="2Dフロアミニマップ">
+    <div class="minimap-head">
+      <span>フロアマップ（クリックで移動）</span>
+      <span class="minimap-north">N ↑ 出口</span>
+    </div>
+    <canvas id="minimap-canvas" width="240" height="290"></canvas>
+    <div class="minimap-legend">
+      <span><i class="swatch s-4"></i>2〜4席</span>
+      <span><i class="swatch s-8"></i>5〜8席</span>
+      <span><i class="swatch s-12"></i>10〜12席</span>
+      <span><i class="swatch s-kit"></i>キッチン</span>
+    </div>
+  </aside>
+
+  <!-- ウォークスルー操作ヒントトースト -->
+  <div id="walk-banner" class="walk-banner hidden" role="status">
+    🚶 ウォークスルー中：<strong>W / A / S / D</strong>（または矢印キー）で移動、画面ドラッグで周囲を見回せます（<strong>Esc</strong>で解除）
+  </div>
+
+  <!-- 座席構成・凡例モーダル（ネイティブ <dialog>） -->
+  <dialog id="info-dialog" class="info-dialog" closedby="any">
+    <div class="dialog-inner">
+      <div class="dialog-head">
+        <h2>福岡工業大学 B棟1F「OASIS」座席構成・建築仕様</h2>
+        <button type="button" id="dialog-close" class="icon-close" aria-label="閉じる">✕</button>
+      </div>
+      <div class="dialog-body">
+        <p class="dialog-lead">
+          ロイヤルグループ運営による開放的なカフェテリア「レストラン OASIS」を、座席配置図（全97卓・620席）および館内写真をもとに1mスケールで忠実に3D再構成しました。
+        </p>
+        <div class="stats-grid">
+          <section class="stat-box">
+            <h3>エリア別席数（計 620席）</h3>
+            <ul class="stat-list">
+              <li><span>左エリア（カウンター6席含む）</span><strong>254席</strong></li>
+              <li><span>中央（通路沿い・木目柱ライン）</span><strong>63席</strong></li>
+              <li><span>右エリア（東側大窓沿い）</span><strong>243席</strong></li>
+              <li><span>南側の区画（パーティション内）</span><strong>60席</strong></li>
+            </ul>
+          </section>
+          <section class="stat-box">
+            <h3>テーブル種別（全 97卓）</h3>
+            <ul class="stat-list">
+              <li><span>2人席 / 4人席</span><strong>2卓 / 41卓</strong></li>
+              <li><span>5人席 / 6人席 / 7人席</span><strong>1卓 / 3卓 / 1卓</strong></li>
+              <li><span>8人席</span><strong>41卓（328席）</strong></li>
+              <li><span>10人席 / 12人席</span><strong>4卓 / 4卓</strong></li>
+            </ul>
+          </section>
+        </div>
+        <section class="stat-box">
+          <h3>再現している主な建築・内装ディテール</h3>
+          <ul class="detail-bullets">
+            <li>45度斜め貼りのベージュ石目磁器タイル通路と、バーガンディ渦模様／テラコッタ格子の2種タイルカーペット</li>
+            <li>中央通路上の曲線下がり天井・空調スリット・横リブ格子天井・東側大曲線の間接照明コーブ天井</li>
+            <li>通路沿い3本の大型木目柱（曇りガラスブラケット・縦スリット間接照明・上部アッパーライト）とレジ広場の青い円柱</li>
+            <li>北壁両翼の紺色アクセントウォール＋縦木目バックライトパネル、デジタルサイネージ、額装アート</li>
+            <li>L字型キッチン（NOODLES &amp; PASTA / CURRY &amp; DONBURI / TODAY'S TEISHOKU）のコバルトブルー光沢タイル・立体サイン・日本語メニューボード・食品ディスプレイ・4レーンレジ・食品サンプルケース</li>
+          </ul>
+        </section>
+      </div>
+    </div>
+  </dialog>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
