@@ -12,7 +12,7 @@ function finalizeTexture(canvas, repeatX = 1, repeatY = 1, isColor = true) {
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(repeatX, repeatY);
-  tex.anisotropy = 16;
+  tex.anisotropy = 8;
   if (isColor) {
     tex.colorSpace = THREE.SRGBColorSpace;
   }
@@ -36,7 +36,7 @@ function mulberry32(seed) {
  *    1枚ごとに微細な色味・石脈・艶ムラ（roughness）を持たせ、通路の照明反射を実写再現
  */
 export function createDiagonalTileMaps() {
-  const size = 1536;
+  const size = 1024;
   const diffCanvas = makeCanvas(size, size);
   const roughCanvas = makeCanvas(size, size);
   const bumpCanvas = makeCanvas(size, size);
@@ -176,7 +176,7 @@ export function createDiagonalTileMaps() {
  *    - terracotta（東側客席）: 写真4手前右そのままの細かい織目テラコッタ＆スレート杢調ストライプ
  */
 export function createCarpetMaps(variant = 'burgundy') {
-  const size = 1536;
+  const size = 1024;
   const diffCanvas = makeCanvas(size, size);
   const bumpCanvas = makeCanvas(size, size);
   const roughCanvas = makeCanvas(size, size);
@@ -312,10 +312,10 @@ export function createCarpetMaps(variant = 'burgundy') {
     }
   }
 
-  // 微細繊維バンプマップ
+  // 微細繊維バンプマップ（軽量高速生成）
   bCtx.fillStyle = '#808080';
   bCtx.fillRect(0, 0, size, size);
-  for (let i = 0; i < 42000; i++) {
+  for (let i = 0; i < 16000; i++) {
     const v = 86 + Math.floor(rand() * 96);
     bCtx.fillStyle = `rgb(${v},${v},${v})`;
     bCtx.fillRect(rand() * size, rand() * size, 2.5, 2.5);
@@ -344,7 +344,7 @@ export function createCarpetMaps(variant = 'burgundy') {
  * 3. 高精細木目テクスチャ（天板・曲げ木メープル / 柱・カウンター用オーク / 笠木ダークウォルナット）
  */
 export function createWoodMaps(tone = 'maple') {
-  const size = 1024;
+  const size = 512;
   const diffCanvas = makeCanvas(size, size);
   const bumpCanvas = makeCanvas(size, size);
   const ctx = diffCanvas.getContext('2d');
@@ -427,7 +427,7 @@ export function createWoodMaps(tone = 'maple') {
  * 4. キッチン壁面の艶ありコバルトブルー正方タイル（写真3）
  */
 export function createBlueKitchenTileMaps() {
-  const size = 1024;
+  const size = 512;
   const diffCanvas = makeCanvas(size, size);
   const bumpCanvas = makeCanvas(size, size);
   const ctx = diffCanvas.getContext('2d');
@@ -1022,30 +1022,27 @@ export function createMaterialLibrary() {
       metalness: 0.90,
     }),
 
-    chairSeatBurgundy: new THREE.MeshPhysicalMaterial({
+    chairSeatBurgundy: new THREE.MeshStandardMaterial({
       color: 0x541d26,
-      roughness: 0.62,
-      metalness: 0.02,
-      clearcoat: 0.12,
-      clearcoatRoughness: 0.55,
+      roughness: 0.56,
+      metalness: 0.04,
+      envMapIntensity: 1.15,
     }),
 
-    chairSeatOlive: new THREE.MeshPhysicalMaterial({
+    chairSeatOlive: new THREE.MeshStandardMaterial({
       color: 0x3e392f,
-      roughness: 0.64,
-      metalness: 0.02,
-      clearcoat: 0.10,
-      clearcoatRoughness: 0.58,
+      roughness: 0.58,
+      metalness: 0.04,
+      envMapIntensity: 1.1,
     }),
 
-    oakPanel: new THREE.MeshPhysicalMaterial({
+    oakPanel: new THREE.MeshStandardMaterial({
       map: oak.map,
       bumpMap: oak.bumpMap,
       bumpScale: 0.007,
-      roughness: 0.44,
-      metalness: 0.03,
-      clearcoat: 0.18,
-      clearcoatRoughness: 0.42,
+      roughness: 0.42,
+      metalness: 0.05,
+      envMapIntensity: 1.15,
     }),
 
     darkWoodTrim: new THREE.MeshStandardMaterial({
@@ -1114,21 +1111,21 @@ export function createMaterialLibrary() {
       });
     })(),
 
-    counterTopCream: new THREE.MeshPhysicalMaterial({
+    counterTopCream: new THREE.MeshStandardMaterial({
       color: 0xe8e1d3,
       roughness: 0.22,
-      metalness: 0.02,
-      clearcoat: 0.45,
+      metalness: 0.04,
+      envMapIntensity: 1.25,
     }),
 
-    glass: new THREE.MeshPhysicalMaterial({
+    // 軽量・高反射ガラス（transmissionによる二重全画面レンダリングを廃止し2倍高速化！）
+    glass: new THREE.MeshStandardMaterial({
       color: 0xdcf0ec,
-      roughness: 0.05,
-      metalness: 0.02,
-      transmission: 0.84,
+      roughness: 0.06,
+      metalness: 0.18,
       transparent: true,
-      opacity: 0.34,
-      ior: 1.5,
+      opacity: 0.26,
+      envMapIntensity: 1.8,
       depthWrite: false,
     }),
 

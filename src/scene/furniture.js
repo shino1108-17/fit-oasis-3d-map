@@ -60,8 +60,8 @@ function evalBackrestPoint(u, v, thicknessOffset = 0) {
  * 1a. 実物どおりの湾曲・逆台形・後傾メープル曲げ木背もたれ（滑らかな面取りエッジ付き）
  */
 function createSculptedBackrestGeometry() {
-  const segU = 20;
-  const segV = 10;
+  const segU = 10;
+  const segV = 4;
   const halfT = 0.0062; // 板厚 12.4mm
 
   const positions = [];
@@ -170,8 +170,8 @@ function createSculptedBackrestGeometry() {
  * 1b. 実物どおりの薄型・張り感・前端ウォーターフォール付き合皮パッド座面クッション
  */
 function createSculptedCushionGeometry() {
-  const segX = 16;
-  const segZ = 16;
+  const segX = 8;
+  const segZ = 8;
   const halfW = 0.194;
   const halfD = 0.188;
 
@@ -298,7 +298,7 @@ function createDesignerChairFrameGeometry() {
     new THREE.Vector3( 0.214, 0.014, -0.228), // 右後脚・床端
   ];
   const rearCurve = new THREE.CatmullRomCurve3(rearArchPts, false, 'centripetal', 0.35);
-  parts.push(new THREE.TubeGeometry(rearCurve, 56, rPipe, 10, false));
+  parts.push(new THREE.TubeGeometry(rearCurve, 28, rPipe, 7, false));
 
   // (2) 左右の座面サイドレール → 滑らかアール曲げ → 前脚（各1本の連続パイプ！）
   for (const sign of [-1, 1]) {
@@ -311,12 +311,12 @@ function createDesignerChairFrameGeometry() {
       new THREE.Vector3(sign * 0.212, 0.014,  0.206), // 前脚床端（わずかに前開き）
     ];
     const sideCurve = new THREE.CatmullRomCurve3(sidePts, false, 'centripetal', 0.35);
-    parts.push(new THREE.TubeGeometry(sideCurve, 26, rPipe, 10, false));
+    parts.push(new THREE.TubeGeometry(sideCurve, 14, rPipe, 7, false));
   }
 
   // (3) 座面下の前後クロス補強パイプ（左右レールを剛結）
   for (const cz of [-0.11, 0.11]) {
-    const bar = new THREE.CylinderGeometry(0.0072, 0.0072, 0.398, 8);
+    const bar = new THREE.CylinderGeometry(0.0072, 0.0072, 0.398, 6);
     bar.rotateZ(Math.PI / 2);
     bar.translate(0, 0.412, cz);
     parts.push(bar);
@@ -337,7 +337,7 @@ function createChairGlidesGeometry() {
     [ 0.212, 0.010,  0.206],
   ];
   for (const [x, y, z] of positions) {
-    const cap = new THREE.CylinderGeometry(0.0105, 0.0125, 0.020, 10);
+    const cap = new THREE.CylinderGeometry(0.0105, 0.0125, 0.020, 6);
     cap.translate(x, y, z);
     parts.push(cap);
   }
@@ -759,7 +759,7 @@ export function buildAllFurniture(scene, mats) {
   seatOliveMesh.receiveShadow = true;
 
   const frameMesh = new THREE.InstancedMesh(frameGeo, mats.chromeSteel, totalChairs);
-  frameMesh.castShadow = true;
+  frameMesh.castShadow = false;
   frameMesh.receiveShadow = true;
 
   const glidesMesh = new THREE.InstancedMesh(glidesGeo, mats.darkMetal, totalChairs);

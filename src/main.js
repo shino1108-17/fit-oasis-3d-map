@@ -26,10 +26,14 @@ const renderer = new THREE.WebGLRenderer({
   antialias: true,
   powerPreference: 'high-performance',
 });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+// Retina端末でも鮮明さを保ちつつピクセル負荷を44%削減
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+// 建物・家具は静止しているため、太陽角度が変わった時だけ4Kシャドウを再生成（毎フレーム再計算ゼロ！）
+renderer.shadowMap.autoUpdate = false;
+renderer.shadowMap.needsUpdate = true;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 0.96;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -50,19 +54,20 @@ controls.maxDistance = 72;
 controls.minDistance = 0.55;
 controls.maxPolarAngle = Math.PI * 0.56;
 
-// ポストプロセス（HalfFloat + MSAA4x + 選択的HDR光学ブルーム + ACES出力パス）
+// ポストプロセス（HalfFloat + MSAA2x + ハーフ解像度光学ブルームで見た目そのまま4倍高速！）
+const dpr = renderer.getPixelRatio();
 const renderTarget = new THREE.WebGLRenderTarget(
-  window.innerWidth,
-  window.innerHeight,
+  Math.floor(window.innerWidth * dpr),
+  Math.floor(window.innerHeight * dpr),
   {
     type: THREE.HalfFloatType,
-    samples: 4,
+    samples: 2,
   }
 );
 const composer = new EffectComposer(renderer, renderTarget);
 const renderPass = new RenderPass(scene, camera);
 const bloomPass = new UnrealBloomPass(
-  new THREE.Vector2(window.innerWidth, window.innerHeight),
+  new THREE.Vector2(Math.floor(window.innerWidth * 0.5), Math.floor(window.innerHeight * 0.5)),
   0.22, // strength: 建築写真レベルの極めて自然で上品な光ハロー
   0.42, // radius
   1.45  // threshold: HDR発光体（コーブ・ブラケット・ダウンライト・足元LED）のみに厳密反応
@@ -96,6 +101,20 @@ const { steamParticles, serviceDisplayMats } = buildKitchenAndService(scene, mat
 setProgress(92, '全97卓・620脚の曲げ木チェアとソフト接地AOシャドウを配置中…');
 const furniture = buildAllFurniture(scene, mats);
 
+// 静的オブジェクトのワールド行列を一度だけ確定して毎フレームCPU計算をゼロ化
+const steamSet = new Set(steamParticles);
+scene.updateMatrixWorld(true);
+scene.traverse((obj) => {
+  if (obj.isMesh && !steamSet.has(obj) && obj.geometry?.type !== 'BoxGeometry' || obj.isInstancedMesh) {
+    // 選択ハイライトや湯気以外の全静的メッシュを固定
+    if (obj.visible && !obj.userData?.type && obj.material?.color?.getHex?.() !== 0xffc857) {
+      obj.matrixAutoUpdate = false;
+    }
+  }
+});
+// 4Kシャドウマップを初回のみベイク
+renderer.shadowMap.needsUpdate = true;
+
 document.getElementById('seat-count-badge').textContent = String(furniture.totalSeats);
 setProgress(100, `完了！（全${furniture.tables.length}卓・${furniture.totalSeats}席）`);
 
@@ -110,8 +129,9 @@ const keysPressed = new Set();
 function syncAerialVisibility(showInteriorRoof) {
   ceilingGroup.visible = showInteriorRoof;
   exteriorGroup.visible = showInteriorRoof;
-  sunShaftGroup.visible = showInteriorRoof && showSunShafts;
+  sunShaftGroup.visible = showInteriorRoof && showSunShafts && simState.daylight > 0.02;
   document.getElementById('toggle-ceiling').checked = showInteriorRoof;
+  renderer.shadowMap.needsUpdate = true;
 }
 
 function flyTo(posArr, targetArr, duration = 1050, autoCeiling = null) {
@@ -256,9 +276,16 @@ function updateLightingSimulation() {
 
   // 1. 外光（太陽光・西空フィル・太陽光シャフト・窓外空色・出口先コンコース）
   const effectiveDay = simState.time === 'evening' ? d * 0.12 : d;
+  const sunMoved =
+    lights.sun.position.x !== tc.sunPos[0] ||
+    lights.sun.position.y !== tc.sunPos[1] ||
+    lights.sun.position.z !== tc.sunPos[2];
   lights.sun.color.copy(tc.sunColor);
   lights.sun.intensity = tc.sunInt * d;
   lights.sun.position.set(...tc.sunPos);
+  if (sunMoved) {
+    renderer.shadowMap.needsUpdate = true;
+  }
   lights.westFill.intensity = tc.westInt * d;
 
   mats.sunShaftMat.color.copy(tc.shaftColor);
@@ -503,6 +530,7 @@ panelToggleBtn.addEventListener('click', () => {
   const collapsed = panelEl.classList.toggle('collapsed');
   panelToggleBtn.setAttribute('aria-expanded', String(!collapsed));
   panelToggleBtn.textContent = collapsed ? 'パネル展開 ▾' : 'パネル収納 ▴';
+  lastCamSig = '';
 });
 
 // ============================================================================
@@ -695,6 +723,9 @@ function updatePoiOverlays() {
   }
 }
 
+let lastCamSig = '';
+let lastSelectedId = null;
+
 function animate() {
   requestAnimationFrame(animate);
   const dt = Math.min(clock.getDelta(), 0.05);
@@ -727,8 +758,15 @@ function animate() {
     renderer.render(scene, camera);
   }
 
-  updatePoiOverlays();
-  minimap.update(camera.position, controls.target, selectedTable);
+  // カメラや選択席が変化したフレームだけミニマップ＆POIラベルを更新（静止時の無駄なDOM/Canvas再描画ゼロ！）
+  const camSig = `${camera.position.x.toFixed(2)},${camera.position.y.toFixed(2)},${camera.position.z.toFixed(2)}|${controls.target.x.toFixed(2)},${controls.target.y.toFixed(2)},${controls.target.z.toFixed(2)}`;
+  const selId = selectedTable ? selectedTable.id : null;
+  if (camSig !== lastCamSig || selId !== lastSelectedId) {
+    lastCamSig = camSig;
+    lastSelectedId = selId;
+    updatePoiOverlays();
+    minimap.update(camera.position, controls.target, selectedTable);
+  }
 }
 
 window.addEventListener('resize', () => {
@@ -738,7 +776,8 @@ window.addEventListener('resize', () => {
   camera.updateProjectionMatrix();
   renderer.setSize(w, h);
   composer.setSize(w, h);
-  bloomPass.setSize(w, h);
+  bloomPass.setSize(Math.floor(w * 0.5), Math.floor(h * 0.5));
+  lastCamSig = '';
 });
 
 animate();

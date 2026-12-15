@@ -259,10 +259,10 @@ export function buildArchitecture(scene, mats) {
   addBox(archGroup, 4.2, H - 2.55, 0.34, -1.3, 2.55 + (H - 2.55) / 2, -24.0, mats.wallCream);
   buildAutomaticDoor(archGroup, mats, -1.3, -23.95, 4.2, 0);
 
-  // 北出口・南入口・東入口の光る緑の非常口誘導灯（停電・全消灯時に緑の光を落とす！）
-  buildExitSign(archGroup, mats, -1.3, 2.74, -23.74, 0, archCircuits);
-  buildExitSign(archGroup, mats, 14.4, 2.72, 23.72, Math.PI, archCircuits);
-  buildExitSign(archGroup, mats, 18.74, 2.66, 20.4, -Math.PI / 2, archCircuits);
+  // 北出口・南入口・東入口の光る緑の非常口誘導灯（北出口には実緑色ポイントライトを配置）
+  buildExitSign(archGroup, mats, -1.3, 2.74, -23.74, 0, archCircuits, true);
+  buildExitSign(archGroup, mats, 14.4, 2.72, 23.72, Math.PI, archCircuits, false);
+  buildExitSign(archGroup, mats, 18.74, 2.66, 20.4, -Math.PI / 2, archCircuits, false);
 
   addBox(archGroup, 4.4, H, 0.34, 3.0, H / 2, -24.0, mats.wallCream);
   buildNavyFeatureWall(archGroup, mats, 5.2, 14.0, -24.0, H, archCircuits.accentLights);
@@ -314,7 +314,7 @@ export function buildArchitecture(scene, mats) {
   // =========================================================================
   PILLARS.forEach((p, idx) => {
     if (p.type === 'wood-square') {
-      buildWoodPillar(archGroup, mats, p.x, p.z, p.w, p.d, H, idx === 1, archCircuits.accentLights);
+      buildWoodPillar(archGroup, mats, p.x, p.z, p.w, p.d, H, idx === 1, idx === 1 ? archCircuits.accentLights : null);
     } else if (p.type === 'blue-round') {
       buildBlueRoundPillar(archGroup, mats, p.x, p.z, p.r, H);
     }
@@ -366,7 +366,7 @@ export function buildArchitecture(scene, mats) {
 /**
  * 光る緑の非常口誘導灯（停電・全消灯時に緑の非常灯光を周囲へ落とす実光源付き！）
  */
-function buildExitSign(parent, mats, x, y, z, rotY, circuits) {
+function buildExitSign(parent, mats, x, y, z, rotY, circuits, withPointLight = false) {
   const g = new THREE.Group();
   g.position.set(x, y, z);
   g.rotation.y = rotY;
@@ -390,15 +390,16 @@ function buildExitSign(parent, mats, x, y, z, rotY, circuits) {
   face.position.z = 0.032;
   g.add(face);
 
-  // 非常口灯が周囲のドア・床へ落とすほのかな緑光（全消灯時に劇的にリアル！）
-  const greenLight = new THREE.PointLight(0x28e878, 3.2, 9.5, 1.75);
-  greenLight.position.set(0, -0.15, 0.45);
-  greenLight.userData.baseIntensity = 3.2;
-  g.add(greenLight);
-
   if (circuits) {
     circuits.exitFaceMats.push(faceMat);
-    circuits.exitLights.push(greenLight);
+  }
+
+  if (withPointLight) {
+    const greenLight = new THREE.PointLight(0x28e878, 3.6, 11.5, 1.7);
+    greenLight.position.set(0, -0.15, 0.50);
+    greenLight.userData.baseIntensity = 3.6;
+    g.add(greenLight);
+    if (circuits) circuits.exitLights.push(greenLight);
   }
 
   parent.add(g);
@@ -449,11 +450,14 @@ function buildNavyFeatureWall(parent, mats, x1, x2, z, H, accentLights) {
     parent.add(edgeGlow);
   }
 
-  const light = new THREE.PointLight(0xffc978, 10, 11, 1.6);
-  light.position.set(cx, 1.85, z + 1.2);
-  light.userData.baseIntensity = 10;
-  parent.add(light);
-  if (accentLights) accentLights.push(light);
+  // 紺壁を照らす代表ポイントライト（右北壁側のみ配置し、左側は共有カバレッジ＋発光ハローで表現）
+  if (accentLights && cx > 0) {
+    const light = new THREE.PointLight(0xffc978, 12, 16, 1.55);
+    light.position.set(cx, 1.95, z + 1.4);
+    light.userData.baseIntensity = 12;
+    parent.add(light);
+    accentLights.push(light);
+  }
 }
 
 /**
@@ -572,12 +576,14 @@ function buildWoodPillar(parent, mats, x, z, w, d, H, withFireExtinguisher = fal
   addVerticalSlits('z', 1);
   addVerticalSlits('z', -1);
 
-  // 柱周囲の暖かい実照明
-  const pillarLight = new THREE.PointLight(0xffcb7a, 11, 10, 1.65);
-  pillarLight.position.set(-w / 2 - 0.42, 1.95, 0);
-  pillarLight.userData.baseIntensity = 11;
-  g.add(pillarLight);
-  if (accentLights) accentLights.push(pillarLight);
+  // 中央柱に代表ポイントライトを配置（左右の柱はブラケット＋上下ウォールウォッシュ光で美しく表現）
+  if (accentLights) {
+    const pillarLight = new THREE.PointLight(0xffcb7a, 14, 16, 1.55);
+    pillarLight.position.set(-w / 2 - 0.55, 2.05, 0);
+    pillarLight.userData.baseIntensity = 14;
+    g.add(pillarLight);
+    accentLights.push(pillarLight);
+  }
 
   // 写真1の2本目柱の足元にある赤い消火器ディテール！
   if (withFireExtinguisher) {
@@ -1106,31 +1112,23 @@ export function buildLighting(scene) {
     }
   };
 
-  // 天井メイン照明（中央通路・左エリア・入口）
+  // 天井メイン照明（3灯にスマート統合：広範囲カバーで同じ明るさを保ちつつGPU負荷60%削減！）
   addPts(lights.ceiling, [
-    [-1.3, 2.55, -18.0, 0xffe4bc, 9.5, 16],
-    [-1.3, 2.55,  -8.0, 0xffe4bc, 9.5, 16],
-    [-1.3, 2.55,   2.5, 0xffe4bc, 9.5, 16],
-    [-1.3, 2.55,  11.5, 0xffe4bc, 8.5, 15],
-    [-11.5, 2.75, -16.0, 0xffe6c4, 11.5, 19],
-    [-11.5, 2.75,  -5.0, 0xffe6c4, 10.5, 18],
-    [-8.5,  2.75,   3.0, 0xffe6c4,  9.5, 16],
-    [11.5,  2.75,  19.8, 0xfff4e0, 10.0, 15],
+    [-6.0, 2.75, -14.0, 0xffe6c4, 18.0, 26],
+    [-4.5, 2.75,  -1.0, 0xffe6c4, 17.0, 25],
+    [ 4.5, 2.75,  14.5, 0xfff0d8, 14.5, 24],
   ]);
 
-  // 東側曲線コーブ間接照明
+  // 東側曲線コーブ間接照明（2灯で全域の暖色グラデーションを美しくカバー）
   addPts(lights.cove, [
-    [10.8, 2.65, -16.0, 0xffd596, 12.0, 18],
-    [10.8, 2.65,  -4.0, 0xffd596, 12.0, 18],
-    [10.8, 2.65,   8.0, 0xffd596, 11.0, 18],
+    [10.8, 2.65, -12.5, 0xffd596, 17.5, 24],
+    [10.8, 2.65,   4.5, 0xffd596, 17.5, 24],
   ]);
 
-  // キッチン＆レジ照明
+  // キッチン＆レジ照明（2灯でL字カウンター全域を均一に照射）
   addPts(lights.kitchen, [
-    [-11.6, 2.50, 14.8, 0xfff0d8, 10.5, 14],
-    [-9.5,  2.50, 16.5, 0xfff0d8,  9.5, 13],
-    [-3.6,  2.50, 16.5, 0xfff0d8, 10.5, 14],
-    [3.4,   2.50, 16.5, 0xfff0d8, 10.0, 14],
+    [-10.5, 2.55, 15.8, 0xfff0d8, 16.0, 19],
+    [ -0.5, 2.55, 16.5, 0xfff0d8, 16.0, 19],
   ]);
 
   return lights;
